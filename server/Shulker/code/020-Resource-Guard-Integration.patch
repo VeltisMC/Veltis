@@ -1,0 +1,190 @@
+diff --git a/net/minecraft/commands/Commands.java b/net/minecraft/commands/Commands.java
+index 9bfc72d..4acdda8 100644
+--- a/net/minecraft/commands/Commands.java
++++ b/net/minecraft/commands/Commands.java
+@@ -275,13 +275,20 @@ public class Commands {
+             DebugMobSpawningCommand.register(this.dispatcher);
+             WardenSpawnTrackerCommand.register(this.dispatcher);
+             SpawnArmorTrimsCommand.register(this.dispatcher);
+-            ServerPackCommand.register(this.dispatcher);
+             if (commandSelection.includeDedicated) {
+                 DebugConfigCommand.register(this.dispatcher, context);
+             }
+         }
+ 
+         if (commandSelection.includeDedicated) {
++            ServerPackCommand.register(this.dispatcher);
++            try {
++                Class.forName("org.veltismc.security.resourceguard.integration.VRGBridge")
++                    .getMethod("registerCommands", Object.class)
++                    .invoke(null, this.dispatcher);
++            } catch (ReflectiveOperationException | LinkageError e) {
++                LOGGER.warn("VRG command registration failed", e);
++            }
+             BanIpCommands.register(this.dispatcher);
+             BanListCommands.register(this.dispatcher);
+             BanPlayerCommands.register(this.dispatcher);
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index 25a5472..25d0400 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -62,6 +62,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+     public static Marker PACKET_RECEIVED_MARKER = Util.<Marker>make(MarkerFactory.getMarker("PACKET_RECEIVED"), m -> m.add(PACKET_MARKER));
+     public static Marker PACKET_SENT_MARKER = Util.<Marker>make(MarkerFactory.getMarker("PACKET_SENT"), m -> m.add(PACKET_MARKER));
+     public static ProtocolInfo<ServerHandshakePacketListener> INITIAL_PROTOCOL = HandshakeProtocols.SERVERBOUND;
++    private static final java.lang.reflect.Method VRG_ALLOW_PACK = findVrgAllowPack();
+     public PacketFlow receiving;
+     public volatile boolean sendLoginDisconnect = true;
+     public Queue<Consumer<Connection>> pendingActions = Queues.<Consumer<Connection>>newConcurrentLinkedQueue();
+@@ -84,6 +85,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         this.receiving = receiving;
+     }
+ 
++    private static java.lang.reflect.Method findVrgAllowPack() {
++        try {
++            return Class.forName("org.veltismc.security.resourceguard.integration.VRGBridge")
++                .getMethod("allowOutboundPack", Object.class);
++        } catch (ReflectiveOperationException | LinkageError ignored) {
++            return null;
++        }
++    }
++
+     @Override
+     public void channelActive(final ChannelHandlerContext ctx) throws Exception {
+         super.channelActive(ctx);
+@@ -295,6 +305,21 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+     }
+ 
+     public void sendPacket(final Packet<?> packet, final @Nullable ChannelFutureListener listener, final boolean flush) {
++        if (VRG_ALLOW_PACK == null
++            && packet instanceof net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket) {
++            return;
++        }
++        if (VRG_ALLOW_PACK != null) {
++            try {
++                if (!Boolean.TRUE.equals(VRG_ALLOW_PACK.invoke(null, packet))) {
++                    return;
++                }
++            } catch (ReflectiveOperationException | LinkageError ignored) {
++                if (packet instanceof net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket) {
++                    return;
++                }
++            }
++        }
+         this.sentPackets++;
+         if (this.channel.eventLoop().inEventLoop()) {
+             this.doSendPacket(packet, listener, flush);
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index ef8eac0..03a8cca 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -675,6 +675,13 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+         } catch (Exception e) {
+             LOGGER.warn("VeltisMC shutdown hook failed", e);
+         }
++        try {
++            Class.forName("org.veltismc.security.resourceguard.integration.VRGBridge")
++                .getMethod("shutdown")
++                .invoke(null);
++        } catch (ReflectiveOperationException | LinkageError e) {
++            LOGGER.warn("VRG shutdown hook failed", e);
++        }
+         LOGGER.info("Saving worlds");
+ 
+         for (ServerLevel level : this.getAllLevels()) {
+diff --git a/net/minecraft/server/commands/ServerPackCommand.java b/net/minecraft/server/commands/ServerPackCommand.java
+index 03b7239..20d6e40 100644
+--- a/net/minecraft/server/commands/ServerPackCommand.java
++++ b/net/minecraft/server/commands/ServerPackCommand.java
+@@ -60,10 +60,14 @@ public class ServerPackCommand {
+     }
+ 
+     public static int pushPack(final CommandSourceStack source, final String url, final Optional<UUID> maybeId, final Optional<String> maybeHash) {
+-        UUID id = maybeId.orElseGet(() -> UUID.nameUUIDFromBytes(url.getBytes(StandardCharsets.UTF_8)));
+-        String hash = maybeHash.orElse("");
+-        ClientboundResourcePackPushPacket packet = new ClientboundResourcePackPushPacket(id, url, hash, false, null);
+-        sendToAllConnections(source, packet);
++        try {
++            Class.forName("org.veltismc.security.resourceguard.integration.VRGBridge")
++                .getMethod("pushPackToAll", Object.class, String.class, Optional.class, Optional.class)
++                .invoke(null, source.getServer(), url, maybeId, maybeHash);
++        } catch (ReflectiveOperationException | LinkageError e) {
++            // VRG is the only resource-pack distribution authority; never fall back.
++            return 0;
++        }
+         return 0;
+     }
+ 
+diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
+index 9319347..3c50308 100644
+--- a/net/minecraft/server/dedicated/DedicatedServer.java
++++ b/net/minecraft/server/dedicated/DedicatedServer.java
+@@ -250,6 +250,13 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+         } catch (Exception e) {
+             LOGGER.warn("VeltisMC integration failed", e);
+         }
++        try {
++            Class.forName("org.veltismc.security.resourceguard.integration.VRGBridge")
++                .getMethod("initialize", Object.class, Object.class)
++                .invoke(null, this.getServerDirectory(), this);
++        } catch (ReflectiveOperationException | LinkageError e) {
++            LOGGER.warn("VRG initialization failed; resource packs will not be distributed", e);
++        }
+         long elapsed = Util.getNanos() - levelNanoTime;
+         String time = String.format(Locale.ROOT, "%.3fs", elapsed / 1.0E9);
+         try {
+diff --git a/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java b/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
+index f35ce53..6117225 100644
+--- a/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
+@@ -124,7 +124,19 @@ public class ServerConfigurationPacketListenerImpl extends ServerCommonPacketLis
+             }));
+         }
+ 
+-        this.server.getServerResourcePack().ifPresent(info -> this.configurationTasks.add(new ServerResourcePackConfigurationTask(info)));
++        this.server.getServerResourcePack().ifPresent(info -> {
++            boolean allowed;
++            try {
++                allowed = Boolean.TRUE.equals(Class.forName("org.veltismc.security.resourceguard.integration.VRGBridge")
++                    .getMethod("approveConfiguredPack", Object.class)
++                    .invoke(null, info));
++            } catch (ReflectiveOperationException | LinkageError e) {
++                allowed = false;
++            }
++            if (allowed) {
++                this.configurationTasks.add(new ServerResourcePackConfigurationTask(info));
++            }
++        });
+     }
+ 
+     @Override
+diff --git a/net/minecraft/server/network/config/ServerResourcePackConfigurationTask.java b/net/minecraft/server/network/config/ServerResourcePackConfigurationTask.java
+index 7a17ce5..aa331ce 100644
+--- a/net/minecraft/server/network/config/ServerResourcePackConfigurationTask.java
++++ b/net/minecraft/server/network/config/ServerResourcePackConfigurationTask.java
+@@ -18,9 +18,24 @@ public class ServerResourcePackConfigurationTask implements ConfigurationTask {
+ 
+     @Override
+     public void start(final Consumer<Packet<?>> connection) {
++        MinecraftServer.ServerResourcePackInfo effective = this.info;
++        try {
++            Class<?> bridge = Class.forName("org.veltismc.security.resourceguard.integration.VRGBridge");
++            if (!Boolean.TRUE.equals(bridge.getMethod("approveConfiguredPack", Object.class).invoke(null, this.info))) {
++                return;
++            }
++            effective = (MinecraftServer.ServerResourcePackInfo) bridge
++                .getMethod("effectivePackInfo", Object.class)
++                .invoke(null, this.info);
++        } catch (ReflectiveOperationException | LinkageError ignored) {
++            return;
++        }
++        if (effective == null) {
++            return;
++        }
+         connection.accept(
+             new ClientboundResourcePackPushPacket(
+-                this.info.id(), this.info.url(), this.info.hash(), this.info.isRequired(), Optional.<Component>ofNullable(this.info.prompt())
++                effective.id(), effective.url(), effective.hash(), effective.isRequired(), Optional.<Component>ofNullable(effective.prompt())
+             )
+         );
+     }
