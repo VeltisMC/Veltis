@@ -49,7 +49,7 @@ import java.util.Objects;
  * patch reads it, and keeping it free of other outputs is what lets Gradle
  * snapshot it honestly instead of re-running a decompile because a class file
  * changed somewhere below. It is also the path a contributor reads directly
- * ({@code minecraft/26.3/net/minecraft/server/ServerLevel.java}) and the source
+ * ({@code minecraft/26.4/net/minecraft/server/ServerLevel.java}) and the source
  * root attached to the Minecraft library in the IDE.
  *
  * <p>The whole {@code minecraft/} tree is generated, disposable and reproducible

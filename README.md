@@ -27,8 +27,11 @@ Check the repository's Gradle configuration for the exact required Java version 
 You will need:
 
 - Git
-- A compatible JDK
+- JDK 26 to build and test (Minecraft 26.4 runtime requires Java 25+)
 - The Gradle wrapper included in the repository
+
+The configured Minecraft baseline is 26.4. The build resolves its official
+version metadata and verifies downloaded artifacts against Mojang's checksums.
 
 ### Clone the Repository
 
@@ -44,6 +47,9 @@ cd Veltis
 ```
 
 If the build succeeds, check the repository's configured distribution and artifact directories for the generated server JAR.
+
+To explicitly prepare the patched Minecraft runtime before packaging, run
+`./gradlew prepareVeltisRuntime`.
 
 ### Optional native modules
 

@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
  * in it compiled to Java 8 bytecode.
  *
  * <p>Everything else targets the release the build records (25 for Minecraft
- * 26.3). On a runtime older than that the JVM cannot load {@link VeltisLauncher}
+ * 26.4). On a runtime older than that the JVM cannot load {@link VeltisLauncher}
  * at all — it raises {@code UnsupportedClassVersionError} while resolving the
  * manifest's entry point, before a single line of VeltisMC code runs, and the
  * operator is left reading a class-file version number instead of an
@@ -31,7 +31,7 @@ public final class JavaVersionGuard {
 
     /**
      * Used only when the resource is missing — a jar assembled outside this
-     * build. 25 is Minecraft 26.3's own class-file release, so refusing anything
+     * build. 25 is Minecraft 26.4's own class-file release, so refusing anything
      * older is still correct.
      */
     static final int FALLBACK_RELEASE = 25;
@@ -50,7 +50,7 @@ public final class JavaVersionGuard {
                     + "\n  Running on: Java " + System.getProperty("java.version")
                     + " (" + System.getProperty("java.vendor") + ")"
                     + "\n  Reason: this server's classes are compiled for Java " + required
-                    + " — Minecraft 26.3 and the VeltisMC runtime are both Java "
+                    + " — Minecraft 26.4 and the VeltisMC runtime are both Java "
                     + required + " class files — and an older JVM cannot load them"
                     + "\n  Fix: start the server with a Java " + required + "+ runtime, e.g."
                     + "\n         \"<path-to-jdk-" + required + ">/bin/java\" -jar veltismc.jar"

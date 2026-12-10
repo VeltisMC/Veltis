@@ -11,8 +11,8 @@ name: VeltisMC CI
 #   5. notifies the website so its download page shows the same build.
 #
 # A release asset cannot keep its spaces: GitHub normalizes the file name it is
-# given (`Veltis 26.3 pre-alpha aaa8824.jar` becomes
-# `Veltis.26.3.pre-alpha.aaa8824.jar`). The metadata carries both the human name
+# given (`Veltis 26.4 pre-alpha aaa8824.jar` becomes
+# `Veltis.26.4.pre-alpha.aaa8824.jar`). The metadata carries both the human name
 # and the stored one, and the upload is verified against the release's own
 # asset list rather than against a name a release can never hold.
 #

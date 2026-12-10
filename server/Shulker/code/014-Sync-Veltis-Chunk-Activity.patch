@@ -1,7 +1,7 @@
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -29,6 +29,7 @@
+@@ -28,6 +28,7 @@
  import java.util.concurrent.Executor;
  import java.util.concurrent.atomic.AtomicInteger;
  import java.util.function.BooleanSupplier;
@@ -20,7 +20,7 @@ diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/
  
      public ServerLevel(
          final MinecraftServer server,
-@@ -404,6 +409,14 @@
+@@ -400,6 +405,14 @@
  
          profiler.popPush("chunkSource");
          this.getChunkSource().tick(haveTime, true);
@@ -35,9 +35,9 @@ diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/
          profiler.popPush("blockEvents");
          if (runs) {
              this.runBlockEvents();
-@@ -1230,15 +1243,14 @@
+@@ -1228,15 +1241,14 @@
          final WeightedList<ExplosionParticleInfo> blockParticles,
-         final Holder<SoundEvent> explosionSound
+         final @Nullable Holder<SoundEvent> explosionSound
      ) {
 -        Explosion.BlockInteraction blockInteraction = switch (<unrepresentable>.$SwitchMap$net$minecraft$world$level$Level$ExplosionInteraction[interactionType.ordinal()]) {
 -            case 1 -> Explosion.BlockInteraction.KEEP;

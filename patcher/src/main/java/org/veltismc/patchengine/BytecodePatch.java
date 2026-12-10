@@ -57,7 +57,7 @@ import java.util.zip.ZipOutputStream;
  *       anything is applied; a format this build does not know is a refusal, not
  *       a guess.</li>
  *   <li>{@code minecraftVersion} — the version the patch addresses. A patch for
- *       26.3 is never applied to 26.4, and the mismatch is reported with both
+ *       one Minecraft version is never applied to another, and the mismatch is reported with both
  *       values.</li>
  *   <li>{@code serverSha1} — the SHA-1 of the Mojang server artifact the patch
  *       was generated against. This is what makes the patch reject an artifact

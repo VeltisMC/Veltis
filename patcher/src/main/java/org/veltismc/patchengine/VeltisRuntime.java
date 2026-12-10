@@ -668,8 +668,10 @@ public final class VeltisRuntime {
                 recorded.get().minecraftVersion(), shorten(recorded.get().serverSha1()));
             return Optional.empty();
         }
-        if (MinecraftDownloader.libraryJars(workspace).isEmpty()) {
-            LOG.debug("No Minecraft libraries beside {}, so the runtime has to be rebuilt",
+        var libraries = MinecraftDownloader.libraryJars(workspace);
+        if (libraries.isEmpty()
+                || libraries.stream().anyMatch(library -> !Files.isRegularFile(library))) {
+            LOG.debug("Minecraft libraries beside {} are incomplete, so the runtime has to be rebuilt",
                 vanilla);
             return Optional.empty();
         }
@@ -1066,7 +1068,7 @@ public final class VeltisRuntime {
      * patch set names replaced or removed, the record of what produced it
      * written last.
      *
-     * <p>Only the entries the index names are touched. Minecraft 26.3 ships
+     * <p>Only the entries the index names are touched. Minecraft 26.4 ships
      * 17655 entries and this patch set changes nineteen of them, so the work is
      * a copy plus nineteen substitutions rather than a rebuild — no access
      * widening, no decompilation, no compilation, and no rewriting of a class

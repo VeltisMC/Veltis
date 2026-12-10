@@ -50,6 +50,8 @@ public final class MinecraftDownloader {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration DOWNLOAD_TIMEOUT = Duration.ofMinutes(10);
+    private static final String PACKAGED_LIBRARY_PATHS =
+        "/META-INF/veltis/minecraft-libraries.txt";
 
     /**
      * How many library files are fetched at once. Bounded on purpose: hitting
@@ -386,6 +388,61 @@ public final class MinecraftDownloader {
     /** Every library jar in the workspace, in stable order (used for the compile classpath). */
     public static List<Path> libraryJars(VeltisWorkspace workspace) {
         var root = workspace.librariesDirectory();
+        var metadataFile = workspace.versionMetadataFile();
+        if (Files.isRegularFile(metadataFile)) {
+            try {
+                var metadata = MojangMetadata.parseVersionMetadata(
+                    Files.readString(metadataFile, StandardCharsets.UTF_8));
+                return libraryPaths(root, metadata.libraries().stream()
+                    .map(library -> library.artifact().path())
+                    .distinct()
+                    .sorted()
+                    .toList());
+            } catch (IOException e) {
+                throw new PatchEngineException(
+                    "[VeltisMinecraft] Failed to read library metadata " + metadataFile
+                        + "\n  Reason: " + MojangMetadata.rootMessage(e), e);
+            }
+        }
+
+        try (var input = MinecraftDownloader.class.getResourceAsStream(PACKAGED_LIBRARY_PATHS)) {
+            if (input != null) {
+                var paths = new String(input.readAllBytes(), StandardCharsets.UTF_8).lines()
+                    .map(String::trim)
+                    .filter(line -> !line.isEmpty() && !line.startsWith("#"))
+                    .distinct()
+                    .sorted()
+                    .toList();
+                return libraryPaths(root, paths);
+            }
+        } catch (IOException e) {
+            throw new PatchEngineException(
+                "[VeltisMinecraft] Failed to read packaged Minecraft library paths"
+                    + "\n  Resource: " + PACKAGED_LIBRARY_PATHS
+                    + "\n  Reason: " + MojangMetadata.rootMessage(e), e);
+        }
+
+        // Kept for development fixtures and older source-only callers. Released
+        // launchers always carry the inventory above, so production classpaths do
+        // not sweep stale versions from the shared libraries directory.
+        return scanLibraryJars(root);
+    }
+
+    private static List<Path> libraryPaths(Path root, List<String> paths) {
+        var jars = new ArrayList<Path>(paths.size());
+        for (var path : paths) {
+            var jar = resolveInside(root, path);
+            if (path.isBlank() || !path.endsWith(".jar")) {
+                throw new PatchEngineException(
+                    "[VeltisMinecraft] Mojang library metadata contains an invalid artifact path: "
+                        + path);
+            }
+            jars.add(jar);
+        }
+        return List.copyOf(jars);
+    }
+
+    private static List<Path> scanLibraryJars(Path root) {
         if (!Files.isDirectory(root)) {
             return List.of();
         }
@@ -395,9 +452,10 @@ public final class MinecraftDownloader {
                 .filter(p -> p.toString().endsWith(".jar"))
                 .sorted()
                 .forEach(jars::add);
-        } catch (IOException ignored) {
-            // A partially readable library tree is still usable for whatever
-            // was found; the caller reports compile errors if it is not enough.
+        } catch (IOException e) {
+            throw new PatchEngineException(
+                "[VeltisMinecraft] Failed to scan library directory " + root
+                    + "\n  Reason: " + MojangMetadata.rootMessage(e), e);
         }
         return List.copyOf(jars);
     }

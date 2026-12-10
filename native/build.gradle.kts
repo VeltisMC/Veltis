@@ -69,7 +69,7 @@ dependencies {
     // own tests can parse a manifest without a classpath trick. The dependency
     // is deliberately not `compileOnly`: a consumer that uses the distribution
     // classes must actually have Gson, and :server already declares it.
-    implementation("com.google.code.gson:gson:2.14.0")
+    implementation("com.google.code.gson:gson:2.15.0")
 }
 
 // ---------------------------------------------------------------------------
@@ -943,7 +943,7 @@ fun gitCommit(): String = try {
 // dispatch with a non-default channel cannot make the two disagree; a local
 // packaging run derives the same shape from the repository's own properties.
 val distributionReleaseChannel = providers.gradleProperty("channel").orElse("pre-alpha")
-val distributionMinecraftVersion = providers.gradleProperty("minecraftVersion").orElse("26.3")
+val distributionMinecraftVersion = providers.gradleProperty("minecraftVersion").orElse("26.4")
 val suppliedReleaseTag = providers.gradleProperty("veltisReleaseTag")
 
 fun releaseTagFor(shortCommit: String): String {

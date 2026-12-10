@@ -2,7 +2,7 @@ diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/Mi
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
 @@ -655,6 +655,13 @@
-             this.playerList.removeAll();
+             this.playerList.removeAllForShutdown();
          }
  
 +        try {
@@ -15,7 +15,7 @@ diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/Mi
          LOGGER.info("Saving worlds");
  
          for (ServerLevel level : this.getAllLevels()) {
-@@ -1218,7 +1225,7 @@
+@@ -1219,7 +1226,7 @@
      }
  
      public String getServerModName() {

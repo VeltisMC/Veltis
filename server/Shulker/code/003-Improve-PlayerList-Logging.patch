@@ -1,7 +1,7 @@
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -161,6 +161,7 @@
+@@ -160,6 +160,7 @@
              player.getY(),
              player.getZ()
          );
@@ -9,7 +9,7 @@ diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server
          LevelData levelData = level.getLevelData();
          ServerGamePacketListenerImpl playerConnection = new ServerGamePacketListenerImpl(this.server, connection, player, cookie);
          connection.setupInboundProtocol(
-@@ -309,6 +310,7 @@
+@@ -308,6 +309,7 @@
      public void remove(final ServerPlayer player) {
          ServerLevel level = player.level();
          player.awardStat(Stats.LEAVE_GAME);

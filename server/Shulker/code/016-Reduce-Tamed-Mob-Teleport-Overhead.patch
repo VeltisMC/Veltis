@@ -18,8 +18,8 @@ diff --git a/net/minecraft/world/entity/TamableAnimal.java b/net/minecraft/world
 +        // same owner a second time for the distance test, paying the lookup
 +        // twice per tick.
          LivingEntity owner = this.getOwner();
--        return owner != null && this.distanceToSqr(this.getOwner()) >= 144.0;
-+        return owner != null && this.distanceToSqr(owner) >= 144.0;
+-        return owner != null && this.distanceToSqr(this.getOwner()) >= 144.0 && owner.level().dimension().equals(this.level().dimension());
++        return owner != null && this.distanceToSqr(owner) >= 144.0 && owner.level().dimension().equals(this.level().dimension());
      }
  
      public void teleportToAroundBlockPos(final BlockPos targetPos) {
