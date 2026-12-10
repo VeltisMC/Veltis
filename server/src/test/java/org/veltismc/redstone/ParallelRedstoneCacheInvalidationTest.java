@@ -531,7 +531,7 @@ public class ParallelRedstoneCacheInvalidationTest {
             level.dimensionTypeRegistration = Holder.direct(overworldDimensionType());
             level.palettedContainerFactory = new PalettedContainerFactory(
                     Strategy.<BlockState>createForBlockStates(Block.BLOCK_STATE_REGISTRY),
-                    Blocks.AIR.defaultBlockState(), null, null, null, null);
+                    Blocks.AIR.defaultBlockState(), null, null, null, null, null, null);
             return level;
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("cannot allocate a ServerLevel for the cache test", e);

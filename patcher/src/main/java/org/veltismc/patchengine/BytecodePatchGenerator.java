@@ -46,7 +46,8 @@ import java.util.zip.ZipFile;
  *       between shipping a handful of classes and shipping seven thousand: the
  *       development pipeline widens everything because it has to hand a whole
  *       tree to a decompiler, but a patch set only has to widen what the patched
- *       bytecode reaches. Measured against Minecraft 26.3, that set is empty.</li>
+ *       bytecode reaches. This is recomputed from the actual baseline and patch
+ *       output each build; the Minecraft 26.4 patch set needs no extra classes.</li>
  *   <li><b>The patched resources</b>, from {@code resources/}, which is the
  *       {@code data} and {@code modules} delta and never a copy of Minecraft's
  *       own files.</li>

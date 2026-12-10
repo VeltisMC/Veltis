@@ -57,7 +57,7 @@ import java.util.zip.Deflater;
  * either lose packets or grow until the heap does.
  *
  * <h2>Default</h2>
- * Off. The patch that installs it in {@code Connection.setupCompression} calls
+ * Off. The patch that installs it in {@code Connection.setupOutboundCompression} calls
  * {@link #installIfEnabled(ChannelPipeline, int)}, which returns {@code false}
  * unless {@value #ENABLED_PROPERTY} is {@code true}. Default-off is how a
  * behaviour change enters a running server: nothing about the wire format

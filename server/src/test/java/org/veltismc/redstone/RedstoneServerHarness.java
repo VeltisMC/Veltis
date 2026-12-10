@@ -117,7 +117,7 @@ public final class RedstoneServerHarness implements AutoCloseable {
                 "view-distance=4",
                 "simulation-distance=4",
                 "max-tick-time=-1",
-                // 26.3 pauses the server after 60s empty; that would freeze our manual
+                // 26.4 pauses the server after 60s empty; that would freeze our manual
                 // tick stepping mid-suite.
                 "pause-when-empty-seconds=0",
                 "server-port=" + port,
@@ -180,7 +180,7 @@ public final class RedstoneServerHarness implements AutoCloseable {
                 throw new IllegalStateException("server failed to boot within "
                         + BOOT_TIMEOUT_MS + "ms; tail:\n" + h.tail(4000));
             }
-            // Quiet, deterministic world: no mobs, no day cycle, no weather. (26.3 renamed
+            // Quiet, deterministic world: no mobs, no day cycle, no weather. (26.4 renamed
             // the gamerules to snake_case.) The trailing say marker guarantees these
             // commands were dispatched before start() returns.
             h.cmd("gamerule spawn_mobs false");
@@ -208,7 +208,7 @@ public final class RedstoneServerHarness implements AutoCloseable {
 
     /** Sends one console command. Serialized; never blocks on the reader. */
     public synchronized void cmd(String command) throws IOException {
-        // MC 26.3 rejects quoted block-state arguments ("Unknown block type 'minecraft:'").
+        // MC 26.4 rejects quoted block-state arguments ("Unknown block type 'minecraft:'").
         // No command this harness sends legitimately needs quotes, so strip them centrally
         // as a safety net; call sites should also avoid them for readable failures.
         stdin.write(command.replace("\"", ""));

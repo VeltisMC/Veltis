@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.zip.ZipFile
@@ -119,6 +120,8 @@ fun sha1Of(file: java.io.File): String {
  */
 val bootstrapTableFile = rootProject.layout.buildDirectory
     .file("generated-resources/META-INF/veltis/bootstrap-libraries.txt")
+val minecraftLibrariesFile = rootProject.layout.buildDirectory
+    .file("generated-resources/META-INF/veltis/minecraft-libraries.txt")
 
 val writeBootstrapLibraries by tasks.registering {
     group = "build"
@@ -126,7 +129,7 @@ val writeBootstrapLibraries by tasks.registering {
 
     val target = bootstrapTableFile
     val serverRuntime = project(":server").configurations.named("runtimeClasspath")
-    val minecraftVersion = providers.gradleProperty("minecraftVersion").orElse("26.3").get()
+    val minecraftVersion = providers.gradleProperty("minecraftVersion").orElse("26.4").get()
     val mojangCoordinates = rootProject.layout.projectDirectory
         .file("minecraft/workspace/$minecraftVersion/metadata/libraries.txt")
     val mojangLibraries = rootProject.layout.projectDirectory
@@ -243,6 +246,55 @@ val writeBootstrapLibraries by tasks.registering {
     }
 }
 
+val writeMinecraftLibraryPaths by tasks.registering {
+    group = "build"
+    description = "Writes the exact Minecraft library paths used by the packaged runtime"
+
+    val minecraftVersion = providers.gradleProperty("minecraftVersion").orElse("26.4").get()
+    val versionMetadata = rootProject.layout.projectDirectory
+        .file("minecraft/workspace/$minecraftVersion/metadata/version.json")
+    val target = minecraftLibrariesFile
+
+    dependsOn(":prepareVeltisRuntime")
+    inputs.file(versionMetadata).withPropertyName("minecraftVersionMetadata")
+    outputs.file(target).withPropertyName("minecraftLibraryPaths")
+
+    doLast {
+        val metadata = JsonSlurper().parse(versionMetadata.asFile) as? Map<*, *>
+            ?: throw GradleException("Mojang version metadata is not a JSON object: $versionMetadata")
+        val libraries = metadata["libraries"] as? List<*>
+            ?: throw GradleException("Mojang version metadata has no libraries array: $versionMetadata")
+        val paths = libraries.mapNotNull { item ->
+            val library = item as? Map<*, *>
+                ?: throw GradleException("Invalid library entry in $versionMetadata")
+            val downloads = library["downloads"] as? Map<*, *> ?: return@mapNotNull null
+            val artifact = downloads["artifact"] as? Map<*, *> ?: return@mapNotNull null
+            val url = artifact["url"] as? String
+                ?: throw GradleException("Minecraft library has no artifact URL in $versionMetadata")
+            val path = (artifact["path"] as? String)
+                ?.takeIf { it.isNotBlank() }
+                ?: url.substringBefore('?').substringAfterLast('/')
+            val normalized = path.replace('\\', '/')
+            if (normalized.startsWith("/")
+                || normalized.split('/').any { it == ".." }
+                || !normalized.endsWith(".jar")) {
+                throw GradleException("Invalid Minecraft library artifact path: $path")
+            }
+            normalized
+        }.distinct().sorted()
+
+        if (paths.isEmpty()) {
+            throw GradleException("Mojang metadata declares no Minecraft library artifacts: $versionMetadata")
+        }
+
+        target.get().asFile.let { file ->
+            file.parentFile.mkdirs()
+            file.writeText(paths.joinToString(separator = "\n", postfix = "\n"))
+        }
+        logger.lifecycle("Wrote {} Minecraft library paths to {}", paths.size, target.get().asFile)
+    }
+}
+
 /**
  * What `veltismc.jar` may contain, as a single question about one entry.
  *
@@ -340,7 +392,7 @@ fun mayShip(entry: String, isDirectory: Boolean): Boolean {
 /**
  * The version guard, and the one class in this jar compiled to Java 8 bytecode.
  *
- * <p>Everything else is compiled to the target release (25 for Minecraft 26.3),
+ * <p>Everything else is compiled to the target release (25 for Minecraft 26.4),
  * which means the JVM cannot even load {@code VeltisLauncher} on an older
  * runtime — it fails with a raw {@code UnsupportedClassVersionError} before any
  * VeltisMC code can explain what to install. So the manifest's entry point is
@@ -377,6 +429,7 @@ tasks.register("uberJar", Jar::class) {
         ":publishBytecodePatch",
         ":writePackagedVersion",
         ":writePackagedJavaVersion",
+        writeMinecraftLibraryPaths,
         // The build identity the server reads to resolve its own commit-pinned
         // native release. It is written under generated-resources/META-INF/veltis,
         // the one tree this jar packs, so it survives the entry allowlist below.
@@ -548,6 +601,24 @@ val verifyDistributableContent by tasks.registering {
         val violations = mutableListOf<String>()
 
         ZipFile(distributable.get().asFile).use { zip ->
+            val libraryInventory = zip.getEntry("META-INF/veltis/minecraft-libraries.txt")
+                ?: throw GradleException(
+                    "The distributable has no Minecraft library inventory"
+                        + "\n  Jar: " + distributable.get().asFile
+                        + "\n  Resource: META-INF/veltis/minecraft-libraries.txt"
+                        + "\n  Reason: without an exact inventory the launcher may load stale"
+                        + " dependency versions left in libraries/"
+                )
+            val libraryPaths = zip.getInputStream(libraryInventory).bufferedReader().useLines {
+                it.map { line -> line.trim() }.filter { line -> line.isNotEmpty() }.toList()
+            }
+            if (libraryPaths.isEmpty()) {
+                throw GradleException(
+                    "The distributable's Minecraft library inventory is empty: "
+                        + distributable.get().asFile
+                )
+            }
+
             val entries = zip.entries()
             while (entries.hasMoreElements()) {
                 val entry = entries.nextElement()

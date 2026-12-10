@@ -234,6 +234,43 @@ class MinecraftDownloaderTest {
     }
 
     @Test
+    void runtimeLibraryListExcludesStaleVersionsInTheSharedLibraryDirectory() throws Exception {
+        var workspace = TestWorkspace.create(tmp.resolve("stale-libs")).workspace();
+        var currentPath = "com/mojang/authlib/13.0.85/authlib-13.0.85.jar";
+        var stalePath = "com/mojang/authlib/6.0.54/authlib-6.0.54.jar";
+        var currentJar = workspace.librariesDirectory().resolve(currentPath);
+        var staleJar = workspace.librariesDirectory().resolve(stalePath);
+        Files.createDirectories(currentJar.getParent());
+        Files.createDirectories(staleJar.getParent());
+        Files.writeString(currentJar, "current authlib");
+        Files.writeString(staleJar, "stale authlib");
+
+        MojangMetadata.cacheMetadata(workspace, """
+            {
+              "id": "26.4",
+              "downloads": {
+                "server": {
+                  "url": "https://example.invalid/server.jar",
+                  "sha1": "0000000000000000000000000000000000000000"
+                }
+              },
+              "libraries": [{
+                "name": "com.mojang:authlib:13.0.85",
+                "downloads": {
+                  "artifact": {
+                    "path": "com/mojang/authlib/13.0.85/authlib-13.0.85.jar",
+                    "url": "https://example.invalid/authlib-13.0.85.jar",
+                    "sha1": "0000000000000000000000000000000000000000"
+                  }
+                }
+              }]
+            }
+            """);
+
+        assertEquals(List.of(currentJar), MinecraftDownloader.libraryJars(workspace));
+    }
+
+    @Test
     void aLibraryPathThatEscapesTheWorkspaceIsRefused() {
         var failure = assertThrows(PatchEngineException.class,
             () -> MinecraftDownloader.resolveInside(tmp.resolve("libs"), "../../evil.jar"));

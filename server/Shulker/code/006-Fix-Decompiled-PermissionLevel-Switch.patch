@@ -1,7 +1,7 @@
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -579,13 +579,12 @@
+@@ -578,13 +578,12 @@
  
      public void sendPlayerPermissionLevel(final ServerPlayer player, final LevelBasedPermissionSet permissions) {
          if (player.connection != null) {

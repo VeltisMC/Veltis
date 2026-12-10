@@ -63,7 +63,7 @@ diff --git a/alternate/current/wire/WireHandler.java b/alternate/current/wire/Wi
 diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
-@@ -142,6 +142,31 @@
+@@ -143,6 +143,31 @@
      @Override
      public @Nullable ChunkAccess getChunk(final int x, final int z, final ChunkStatus targetStatus, final boolean loadOrGenerate) {
          if (Thread.currentThread() != this.mainThread) {
@@ -157,16 +157,16 @@ diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/
      @Override
      public int getNextEntityId() {
          int id = 0;
-@@ -409,7 +438,7 @@
-         if (!this.isDebug() && runs) {
-             long tick = this.getGameTime();
+@@ -405,7 +434,7 @@
+         if (runs) {
+             long gameTime = this.getGameTime();
              profiler.push("blockTicks");
--            this.blockTicks.tick(tick, 65536, this::tickBlock);
-+            org.veltismc.redstone.ParallelRedstone.tickBlockTicks(this, tick, 65536);
+-            this.blockTicks.tick(gameTime, 65536, this::tickBlock);
++            org.veltismc.redstone.ParallelRedstone.tickBlockTicks(this, gameTime, 65536);
              profiler.popPush("fluidTicks");
-             this.fluidTicks.tick(tick, 65536, this::tickFluid);
+             this.fluidTicks.tick(gameTime, 65536, this::tickFluid);
              profiler.pop();
-@@ -1030,6 +1059,10 @@
+@@ -1028,6 +1057,10 @@
          if (entity.isRemoved()) {
              LOGGER.warn("Tried to add entity {} but it was marked as removed already", entity.typeHolder().getRegisteredName());
              return false;
@@ -177,7 +177,7 @@ diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/
          } else {
              return this.entityManager.addNewEntity(entity);
          }
-@@ -1166,6 +1199,12 @@
+@@ -1164,6 +1197,12 @@
  
      @Override
      public void sendBlockUpdated(final BlockPos pos, final BlockState old, final BlockState current, final @Block.UpdateFlags int updateFlags) {
@@ -189,8 +189,8 @@ diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/
 +
          if (this.isUpdatingNavigations) {
              String message = "recursive call to sendBlockUpdated";
-             Util.logAndPauseIfInIde("recursive call to sendBlockUpdated", new IllegalStateException("recursive call to sendBlockUpdated"));
-@@ -1204,26 +1243,26 @@
+             DevUtil.logAndPauseIfInIde("recursive call to sendBlockUpdated", new IllegalStateException("recursive call to sendBlockUpdated"));
+@@ -1202,26 +1241,26 @@
  
      @Override
      public void updateNeighborsAt(final BlockPos pos, final Block sourceBlock, final @Nullable Orientation orientation) {
@@ -221,7 +221,7 @@ diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/
      }
  
      @Override
-@@ -1288,7 +1327,7 @@
+@@ -1285,7 +1324,7 @@
      }
  
      @Override
@@ -230,7 +230,7 @@ diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/
          this.blockEvents.add(new BlockEventData(pos, block, b0, b1));
      }
  
-@@ -1937,6 +1976,12 @@
+@@ -1934,6 +1973,12 @@
  
      @Override
      public void close() throws IOException {
@@ -247,19 +247,19 @@ diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -107,6 +107,11 @@
+@@ -106,6 +106,11 @@
          .build();
-     public List<TickingBlockEntity> blockEntityTickers = Lists.<TickingBlockEntity>newArrayList();
+     public List<TickingBlockEntity> blockEntityTickers = new ArrayList<TickingBlockEntity>();
      public CollectingNeighborUpdater neighborUpdater;
 +    public int veltis$maxChainedNeighborUpdates;
 +    // Veltis: per-thread neighbor updaters keyed by thread in a level-owned map, so they can be
 +    // released on close() instead of being retained by worker ThreadLocals.
 +    private final java.util.concurrent.ConcurrentHashMap<Thread, CollectingNeighborUpdater> veltis$neighborUpdaters =
 +        new java.util.concurrent.ConcurrentHashMap<>();
-     public List<TickingBlockEntity> pendingBlockEntityTickers = Lists.<TickingBlockEntity>newArrayList();
+     public List<TickingBlockEntity> pendingBlockEntityTickers = new ArrayList<TickingBlockEntity>();
      public boolean tickingBlockEntities;
      public Thread thread;
-@@ -118,7 +123,12 @@
+@@ -116,7 +121,12 @@
      public float rainLevel;
      public float oThunderLevel;
      public float thunderLevel;
@@ -273,7 +273,7 @@ diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Le
      @Deprecated
      public RandomSource soundSeedGenerator = RandomSource.createThreadSafe();
      public Holder<DimensionType> dimensionTypeRegistration;
-@@ -129,7 +139,7 @@
+@@ -126,7 +136,7 @@
      public RegistryAccess registryAccess;
      public DamageSources damageSources;
      public PalettedContainerFactory palettedContainerFactory;
@@ -282,15 +282,15 @@ diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Le
  
      public Level(
          final WritableLevelData levelData,
-@@ -148,6 +158,7 @@
+@@ -141,6 +151,7 @@
+         this.dimension = dimension;
+         this.isClientSide = isClientSide;
          this.thread = Thread.currentThread();
-         this.biomeManager = new BiomeManager(this, biomeZoomSeed);
-         this.isDebug = isDebug;
 +        this.veltis$maxChainedNeighborUpdates = maxChainedNeighborUpdates;
          this.neighborUpdater = new CollectingNeighborUpdater(this, maxChainedNeighborUpdates);
          this.registryAccess = registryAccess;
          this.palettedContainerFactory = PalettedContainerFactory.create(registryAccess);
-@@ -303,6 +314,26 @@
+@@ -292,6 +303,26 @@
      public void updateNeighborsAt(final BlockPos pos, final Block sourceBlock, final @Nullable Orientation orientation) {
      }
  
@@ -317,7 +317,7 @@ diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Le
      public void updateNeighborsAtExceptFromFacing(
          final BlockPos pos, final Block blockObject, final Direction skipDirection, final @Nullable Orientation orientation
      ) {
-@@ -325,7 +356,7 @@
+@@ -314,7 +345,7 @@
          final @Block.UpdateFlags int updateFlags,
          final int updateLimit
      ) {
@@ -326,7 +326,7 @@ diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Le
      }
  
      @Override
-@@ -525,7 +556,7 @@
+@@ -524,7 +555,7 @@
      ) {
      }
  
@@ -335,7 +335,7 @@ diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Le
          (this.tickingBlockEntities ? this.pendingBlockEntityTickers : this.blockEntityTickers).add(ticker);
      }
  
-@@ -761,6 +792,7 @@
+@@ -758,6 +789,7 @@
  
      @Override
      public void close() throws IOException {
@@ -343,7 +343,7 @@ diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Le
          this.getChunkSource().close();
      }
  
-@@ -1095,7 +1127,7 @@
+@@ -1083,7 +1115,7 @@
  
      @Override
      public long nextSubTickCount() {
@@ -378,12 +378,12 @@ diff --git a/net/minecraft/world/level/block/RedstoneTorchBlock.java b/net/minec
      }
  
      public static boolean isToggledTooFrequently(final Level level, final BlockPos pos, final boolean add) {
--        List<RedstoneTorchBlock.Toggle> toggles = RECENT_TOGGLES.computeIfAbsent(level, k -> Lists.<RedstoneTorchBlock.Toggle>newArrayList());
+-        List<RedstoneTorchBlock.Toggle> toggles = RECENT_TOGGLES.computeIfAbsent(level, k -> new ArrayList<RedstoneTorchBlock.Toggle>());
 -        if (add) {
 -            toggles.add(new RedstoneTorchBlock.Toggle(pos.immutable(), level.getGameTime()));
 -        }
 +        synchronized (RECENT_TOGGLES) {
-+            List<RedstoneTorchBlock.Toggle> toggles = RECENT_TOGGLES.computeIfAbsent(level, k -> Lists.<RedstoneTorchBlock.Toggle>newArrayList());
++            List<RedstoneTorchBlock.Toggle> toggles = RECENT_TOGGLES.computeIfAbsent(level, k -> new ArrayList<RedstoneTorchBlock.Toggle>());
 +            if (add) {
 +                toggles.add(new RedstoneTorchBlock.Toggle(pos.immutable(), level.getGameTime()));
 +            }
@@ -414,7 +414,7 @@ diff --git a/net/minecraft/world/level/block/RedstoneTorchBlock.java b/net/minec
 diff --git a/net/minecraft/world/level/block/RedstoneWireBlock.java b/net/minecraft/world/level/block/RedstoneWireBlock.java
 --- a/net/minecraft/world/level/block/RedstoneWireBlock.java
 +++ b/net/minecraft/world/level/block/RedstoneWireBlock.java
-@@ -300,7 +300,7 @@
+@@ -297,7 +297,7 @@
      @Override
      public void onPlace(final BlockState state, final Level level, final BlockPos pos, final BlockState oldState, final boolean movedByPiston) {
          if (!oldState.is(state.getBlock()) && !level.isClientSide()) {
@@ -423,7 +423,7 @@ diff --git a/net/minecraft/world/level/block/RedstoneWireBlock.java b/net/minecr
              this.updatePowerStrength(level, pos, state, null, true);
  
              for (Direction direction : Direction.Plane.VERTICAL) {
-@@ -318,7 +318,7 @@
+@@ -315,7 +315,7 @@
                  level.updateNeighborsAt(pos.relative(direction), this);
              }
  
@@ -432,7 +432,7 @@ diff --git a/net/minecraft/world/level/block/RedstoneWireBlock.java b/net/minecr
              this.updatePowerStrength(level, pos, state, null, false);
              this.updateNeighborsOfNeighboringWires(level, pos);
          }
-@@ -344,7 +344,7 @@
+@@ -341,7 +341,7 @@
          final BlockState state, final Level level, final BlockPos pos, final Block block, final @Nullable Orientation orientation, final boolean movedByPiston
      ) {
          if (!level.isClientSide()
@@ -467,7 +467,7 @@ diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/wor
      public LevelChunk.UnsavedListener unsavedListener = chunkPos -> {};
  
      public LevelChunk(final Level level, final ChunkPos pos) {
-@@ -280,6 +295,19 @@
+@@ -268,6 +283,19 @@
              return null;
          }
  
@@ -504,7 +504,7 @@ diff --git a/net/minecraft/world/level/gameevent/GameEventDispatcher.java b/net/
 diff --git a/net/minecraft/world/ticks/LevelTicks.java b/net/minecraft/world/ticks/LevelTicks.java
 --- a/net/minecraft/world/ticks/LevelTicks.java
 +++ b/net/minecraft/world/ticks/LevelTicks.java
-@@ -48,33 +48,39 @@
+@@ -49,33 +49,39 @@
      }
  
      public void addContainer(final ChunkPos pos, final LevelChunkTicks<T> container) {
@@ -548,21 +548,21 @@ diff --git a/net/minecraft/world/ticks/LevelTicks.java b/net/minecraft/world/tic
 -        long chunkKey = ChunkPos.pack(tick.pos());
 -        LevelChunkTicks<T> tickContainer = this.allContainers.get(chunkKey);
 -        if (tickContainer == null) {
--            Util.logAndPauseIfInIde("Trying to schedule tick in not loaded position " + tick.pos());
+-            DevUtil.logAndPauseIfInIde("Trying to schedule tick in not loaded position " + tick.pos());
 -        } else {
 -            tickContainer.schedule(tick);
 +        synchronized (this) {
 +            long chunkKey = ChunkPos.pack(tick.pos());
 +            LevelChunkTicks<T> tickContainer = this.allContainers.get(chunkKey);
 +            if (tickContainer == null) {
-+                Util.logAndPauseIfInIde("Trying to schedule tick in not loaded position " + tick.pos());
++                DevUtil.logAndPauseIfInIde("Trying to schedule tick in not loaded position " + tick.pos());
 +            } else {
 +                tickContainer.schedule(tick);
 +            }
          }
      }
  
-@@ -147,7 +153,9 @@
+@@ -148,7 +154,9 @@
      }
  
      public void updateContainerScheduling(final ScheduledTick<T> nextTick) {
@@ -573,7 +573,7 @@ diff --git a/net/minecraft/world/ticks/LevelTicks.java b/net/minecraft/world/tic
      }
  
      public void drainFromCurrentContainer(
-@@ -200,12 +208,19 @@
+@@ -201,12 +209,19 @@
  
      @Override
      public boolean hasScheduledTick(final BlockPos pos, final T block) {

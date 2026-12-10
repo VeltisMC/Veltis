@@ -25,7 +25,7 @@ dependencies {
     compileOnly("org.vineflower:vineflower:1.12.0")
     testRuntimeOnly("org.vineflower:vineflower:1.12.0")
     // JSON parsing for Mojang's version manifest and version metadata.
-    implementation("com.google.code.gson:gson:2.14.0")
+    implementation("com.google.code.gson:gson:2.15.0")
     // Access widening. The runtime bootstrap decompiles the widened jar, so this
     // is not a build-time-only concern: `java -jar veltismc.jar` on a machine
     // with no workspace has to widen the jar it just downloaded before it can

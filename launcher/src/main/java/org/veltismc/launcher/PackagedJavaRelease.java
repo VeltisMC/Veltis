@@ -25,7 +25,7 @@ final class PackagedJavaRelease {
     /** Packaged by the build from {@code veltisJavaRelease}. */
     static final String RESOURCE = "META-INF/veltis/java-version.txt";
 
-    /** Only used when the resource is missing: Minecraft 26.3's own release. */
+    /** Only used when the resource is missing: Minecraft 26.4's own release. */
     static final int FALLBACK_RELEASE = 25;
 
     private PackagedJavaRelease() {

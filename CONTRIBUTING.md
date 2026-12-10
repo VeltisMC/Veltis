@@ -11,6 +11,9 @@ Contributions to bug fixes, performance, world simulation, source patches, and d
 - Internet access for initial setup
 - A Java IDE (IntelliJ IDEA recommended)
 
+The build targets Minecraft 26.4. Mojang's version metadata requires Java 25 at
+runtime; JDK 26 is used for compiling and testing.
+
 CMake 3.21+ and a C11 compiler are needed only for the optional native engine's
 `native` tasks; ordinary Java builds do not require them. See
 [`native/README.md`](native/README.md).
@@ -42,21 +45,27 @@ For changes to Minecraft source code, use the repository's patch workflow rather
 
 ### Working with Source Patches
 
-1. Apply the existing patches to prepare the development workspace:
+1. Prepare the Minecraft 26.4 source/runtime workspace and compile every patch:
+
+   ```bash
+   ./gradlew prepareVeltisRuntime
+   ```
+
+2. Apply the existing patches to the development source workspace:
 
    ```bash
    ./gradlew applyPatches
    ```
 
-2. Locate the generated Minecraft source workspace using the paths configured by the repository.
-3. Make the required changes in that workspace.
-4. Rebuild the patches:
+3. Locate the generated Minecraft source workspace using the paths configured by the repository.
+4. Make the required changes in that workspace.
+5. Rebuild the patches:
 
     ```bash
    ./gradlew rebuildPatches
    ```
 
-5. Review the resulting changes and ensure only the intended modifications are included.
+6. Review the resulting changes and ensure only the intended modifications are included.
 
 Keep each patch focused on a specific change. Preserve existing behavior unless the contribution explicitly intends to change it. Do not manually renumber existing patches.
 

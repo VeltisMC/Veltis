@@ -48,7 +48,7 @@ version = "1.0.0-SNAPSHOT"
 // this is the contributor's one.
 // ---------------------------------------------------------------------------
 val minecraftVersion = providers.gradleProperty("minecraftVersion")
-    .orElse("26.3").get()
+    .orElse("26.4").get()
 
 // ---------------------------------------------------------------------------
 // Release channel
@@ -151,8 +151,8 @@ fun releaseArtifactName(): String = "Veltis $minecraftVersion $channel $shortSha
  * <p>A release never keeps the exact name it is handed: the platform normalizes
  * every uploaded asset's file name by replacing each run of characters outside
  * `[A-Za-z0-9_+@-]` with a dot and trimming the result, so
- * `Veltis 26.3 pre-alpha aaa8824.jar` is stored and served as
- * `Veltis.26.3.pre-alpha.aaa8824.jar`. `gh release upload` does not change this:
+ * `Veltis 26.4 pre-alpha aaa8824.jar` is stored and served as
+ * `Veltis.26.4.pre-alpha.aaa8824.jar`. `gh release upload` does not change this:
  * it mirrors the same rule only so `--clobber` can recognize an asset it has
  * already uploaded.
  *
@@ -307,7 +307,7 @@ val packagedJavaVersionFile = layout.buildDirectory
 //     Minecraft class is written as, and it is the minimum JVM the packaged
 //     server will load on.
 //
-// Minecraft 26.3's own classes are class-file version 69 (Java 25) and its
+// Minecraft 26.4's own classes are class-file version 69 (Java 25) and its
 // version document declares `javaVersion.majorVersion = 25`, so 25 is the floor
 // the rest of the system must match. `javac --release 25` on a JDK 26 produces
 // exactly that, which is what lets one build serve both Java 25 and Java 26.
@@ -1334,7 +1334,7 @@ val generateBuildMetadata by tasks.registering {
     outputs.file(buildMetadataFile).withPropertyName("buildMetadata")
 
     doLast {
-        // `artifact` is the human release title (the spaced `Veltis 26.3 ...`
+        // `artifact` is the human release title (the spaced `Veltis 26.4 ...`
         // name); `assetName` is the same file as GitHub stores it, with the
         // platform's substitution of dots for spaces; `distributionArtifact` is
         // the file the build actually wrote and that the workflow renames.

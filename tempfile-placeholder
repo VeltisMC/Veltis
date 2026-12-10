@@ -1,0 +1,12 @@
+      - name: Install native toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build binutils file
+          command -v cmake
+          command -v ninja
+          case "${{ matrix.toolchain }}" in
+            gcc) sudo apt-get install -y --no-install-recommends gcc ;;
+            clang) sudo apt-get install -y --no-install-recommends clang ;;
+          esac
