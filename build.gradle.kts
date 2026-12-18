@@ -48,7 +48,7 @@ version = "1.0.0-SNAPSHOT"
 // this is the contributor's one.
 // ---------------------------------------------------------------------------
 val minecraftVersion = providers.gradleProperty("minecraftVersion")
-    .orElse("26.4").get()
+    .orElse("26.4.1").get()
 
 // ---------------------------------------------------------------------------
 // Release channel
