@@ -18,7 +18,19 @@ public enum NativeCapabilities {
     TRANSFORM_I32(1, "bulk integer-array transform"),
 
     /** The library can run its own deterministic self-test. */
-    SELF_TEST(1 << 1, "native self-test");
+    SELF_TEST(1 << 1, "native self-test"),
+
+    /** Native redstone world simulation. */
+    REDSTONE_WORLD_SIM(1 << 2, "redstone world simulation"),
+
+    /** Native redstone wire network evaluator. */
+    REDSTONE_WIRE_NET(1 << 3, "redstone wire network"),
+
+    /** Native redstone components (torches, repeaters, comparators, observers, etc.). */
+    REDSTONE_COMPONENTS(1 << 4, "redstone components"),
+
+    /** Native piston push-limit and movement checks. */
+    REDSTONE_PISTONS(1 << 5, "redstone pistons");
 
     private final int mask;
     private final String description;
