@@ -640,7 +640,8 @@ val analyzeNativeStatic by tasks.registering {
             val cSources = fileTree(projectDir).matching {
                 include("modules/**/*.c", "tests/**/*.c")
             }.files.sortedBy { it.relativeTo(projectDir).path }
-            val includeDirs = listOf(file("include"), file("modules/transform"))
+            val includeDirs = listOf(file("include")) +
+                file("modules").listFiles { f -> f.isDirectory }.orEmpty().sortedBy { it.name }
             val analyzed = mutableListOf<String>()
             for (source in cSources) {
                 val command = mutableListOf(
