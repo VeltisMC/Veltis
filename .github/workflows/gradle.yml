@@ -952,10 +952,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew :veltis-native:check -PveltisNativeTest=true \
-            "-PveltisNativePlatform=${{ matrix.platform }}" \
-            "-PveltisNativeBuildType=Debug" \
-            -PveltisNativeGenerator=Ninja --stacktrace --no-daemon
+          log_file="$RUNNER_TEMP/native-debug-gradle.log"
+          attempt=1
+          while [ "$attempt" -le 3 ]; do
+            if ./gradlew :veltis-native:check -PveltisNativeTest=true \
+              "-PveltisNativePlatform=${{ matrix.platform }}" \
+              "-PveltisNativeBuildType=Debug" \
+              -PveltisNativeGenerator=Ninja --stacktrace --no-daemon \
+              >"$log_file" 2>&1; then
+              cat "$log_file"
+              exit 0
+            else
+              status=$?
+              cat "$log_file"
+            fi
+
+            if ! grep -Fq 'status code 429 from server: Too Many Requests' "$log_file" \
+              || [ "$attempt" -eq 3 ]; then
+              exit "$status"
+            fi
+
+            delay=$((attempt * 15))
+            echo "::warning::Maven Central returned HTTP 429; retrying Gradle in ${delay}s (attempt ${attempt}/3)"
+            sleep "$delay"
+            attempt=$((attempt + 1))
+          done
 
   # ---------------------------------------------------------------------------
   # Tier 2 investigation. FreeBSD is not a supported release platform; this job
