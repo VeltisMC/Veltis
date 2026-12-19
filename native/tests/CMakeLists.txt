@@ -1,3 +1,5 @@
+file(MAKE_DIRECTORY "${VELTIS_NATIVE_OUTPUT_DIR}/test-fixtures")
+
 add_executable(native_module_contract
     module_contract.c
     ../modules/transform/transform.c)
@@ -7,6 +9,24 @@ target_include_directories(native_module_contract PRIVATE
 veltis_enable_c_warnings(native_module_contract)
 veltis_set_output_directory(native_module_contract "${VELTIS_NATIVE_OUTPUT_DIR}")
 add_test(NAME native_module_contract COMMAND native_module_contract)
+
+add_executable(redstone_engine_test
+    redstone_engine_test.c
+    ../modules/redstone/main.c
+    ../modules/redstone/redstone_world.c
+    ../modules/redstone/redstone_queue.c
+    ../modules/redstone/redstone_scheduler.c
+    ../modules/redstone/redstone_signals.c
+    ../modules/redstone/redstone_wire.c
+    ../modules/redstone/redstone_components.c
+    ../modules/redstone/redstone_engine.c)
+target_compile_definitions(redstone_engine_test PRIVATE VELTIS_MODULE_EXPORTS)
+target_include_directories(redstone_engine_test PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/../include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../modules/redstone")
+veltis_enable_c_warnings(redstone_engine_test)
+veltis_set_output_directory(redstone_engine_test "${VELTIS_NATIVE_OUTPUT_DIR}")
+add_test(NAME redstone_engine_test COMMAND redstone_engine_test)
 
 function(add_native_fixture name abi major minor mode)
     add_library(${name} SHARED fixtures/fixture.c)
