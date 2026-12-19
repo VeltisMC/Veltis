@@ -392,10 +392,15 @@ jobs:
 
       - name: Install LLVM-MinGW (x86-64 UCRT)
         if: matrix.toolchain == 'llvm-mingw'
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $release = Invoke-RestMethod -Headers @{ 'User-Agent' = 'veltis-ci' } `
+          $release = Invoke-RestMethod -Headers @{
+            'User-Agent' = 'veltis-ci'
+            'Authorization' = "Bearer $env:GH_TOKEN"
+          } `
             -Uri 'https://api.github.com/repos/mstorsjo/llvm-mingw/releases/latest'
           $asset = $release.assets |
             Where-Object { $_.name -match '^llvm-mingw-.*-ucrt-x86_64\.zip$' } |
@@ -410,10 +415,15 @@ jobs:
 
       - name: Install LLVM-MinGW (ARM64 host)
         if: matrix.toolchain == 'llvm-mingw-arm64'
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $release = Invoke-RestMethod -Headers @{ 'User-Agent' = 'veltis-ci' } `
+          $release = Invoke-RestMethod -Headers @{
+            'User-Agent' = 'veltis-ci'
+            'Authorization' = "Bearer $env:GH_TOKEN"
+          } `
             -Uri 'https://api.github.com/repos/mstorsjo/llvm-mingw/releases/latest'
           $asset = $release.assets |
             Where-Object { $_.name -match '^llvm-mingw-.*-ucrt-aarch64\.zip$' } |
@@ -724,13 +734,18 @@ jobs:
 
       - name: Install LLVM-MinGW (host x86-64 build)
         if: runner.os == 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           # This job runs on an x86-64 host. The aarch64 distribution is a
           # native ARM64 toolchain and cannot be executed here; the x86-64
           # distribution contains the aarch64-w64-mingw32-* cross compilers.
-          $release = Invoke-RestMethod -Headers @{ 'User-Agent' = 'veltis-ci' } `
+          $release = Invoke-RestMethod -Headers @{
+            'User-Agent' = 'veltis-ci'
+            'Authorization' = "Bearer $env:GH_TOKEN"
+          } `
             -Uri 'https://api.github.com/repos/mstorsjo/llvm-mingw/releases/latest'
           $asset = $release.assets |
             Where-Object { $_.name -match '^llvm-mingw-.*-ucrt-x86_64\.zip$' } |
@@ -1011,7 +1026,7 @@ jobs:
   native-package:
     name: Verify commit-pinned native distribution
     needs: [build, native-host]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.native-host.result == 'success' }}
     runs-on: ubuntu-latest
     outputs:
       ready: ${{ steps.ready.outputs.ready }}
