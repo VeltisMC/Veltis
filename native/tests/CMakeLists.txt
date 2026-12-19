@@ -37,6 +37,8 @@ function(add_native_fixture name abi major minor mode)
         VELTIS_FIXTURE_MINOR=${minor}
         VELTIS_FIXTURE_MODE=${mode})
     target_include_directories(${name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../include")
+    add_custom_command(TARGET ${name} PRE_LINK
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${VELTIS_NATIVE_OUTPUT_DIR}/test-fixtures")
     set_target_properties(${name} PROPERTIES
         C_VISIBILITY_PRESET hidden
         POSITION_INDEPENDENT_CODE ON)
@@ -60,5 +62,7 @@ set_target_properties(veltis_native_fake_minimal PROPERTIES C_VISIBILITY_PRESET 
 if(WIN32)
     set_target_properties(veltis_native_fake_minimal PROPERTIES PREFIX "")
 endif()
+add_custom_command(TARGET veltis_native_fake_minimal PRE_LINK
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${VELTIS_NATIVE_OUTPUT_DIR}/test-fixtures")
 veltis_enable_c_warnings(veltis_native_fake_minimal)
 veltis_set_output_directory(veltis_native_fake_minimal "${VELTIS_NATIVE_OUTPUT_DIR}/test-fixtures")

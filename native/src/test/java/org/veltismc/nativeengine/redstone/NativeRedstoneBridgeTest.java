@@ -8,6 +8,7 @@ import org.veltismc.nativeengine.NativeConfig;
 import org.veltismc.nativeengine.NativeEngine;
 import org.veltismc.nativeengine.NativeLoader;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -26,10 +27,15 @@ class NativeRedstoneBridgeTest {
 
     @Test
     void bindsAndSimulatesWireAndRepeaterWhenNativeLibraryPresent() {
-        String libDir = System.getProperty(NativeConfig.PATH_PROPERTY, "");
-        Assumptions.assumeFalse(libDir.isBlank(), "veltis.native.path not set");
+        String testLibrary = System.getProperty("veltis.native.test.library", "");
+        Assumptions.assumeFalse(testLibrary.isBlank(), "veltis.native.test.library not set");
 
-        NativeConfig cfg = new NativeConfig(true, true, true, false, libDir);
+        Path library = Path.of(testLibrary);
+        Path libDir = Files.isDirectory(library)
+                ? library
+                : library.getParent();
+        Assumptions.assumeTrue(libDir != null, "native library has no parent directory");
+        NativeConfig cfg = new NativeConfig(true, true, true, false, libDir.toString());
         var status = NativeEngine.shared().loadModule(cfg, "redstone", NativeLoader.EXPECTED_ABI_VERSION);
         Assumptions.assumeTrue(status.available(), "redstone native module not built: " + status.reason());
 
