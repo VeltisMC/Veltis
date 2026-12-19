@@ -1,6 +1,7 @@
 import groovy.json.JsonSlurper
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.util.GradleVersion
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.zip.ZipFile
@@ -1331,6 +1332,11 @@ val generateBuildMetadata by tasks.registering {
     inputs.property("assetName", releaseAssetFileName)
     inputs.property("distributionArtifact", distributionArtifactName)
     inputs.property("javaRelease", veltisJavaRelease)
+    inputs.property("recommendedJavaVersion", veltisToolchain)
+    inputs.property("buildJdk", providers.provider {
+        System.getProperty("java.runtime.version") ?: ""
+    })
+    inputs.property("gradleVersion", providers.provider { GradleVersion.current().version })
     outputs.file(buildMetadataFile).withPropertyName("buildMetadata")
 
     doLast {
@@ -1340,6 +1346,20 @@ val generateBuildMetadata by tasks.registering {
         // the file the build actually wrote and that the workflow renames.
         // Keeping all three, explicitly, is what stops a consumer from
         // assuming a name GitHub would never keep.
+        //
+        // The runtime/build facts below feed the release manifest
+        // (.github/scripts/generate-release-manifest.sh), and they are kept
+        // apart deliberately:
+        //
+        //   * `minimumJavaVersion` is the class-file release every module and
+        //     every patched Minecraft class is written as — the floor the
+        //     packaged server will load on (25 for Minecraft 26.4.x).
+        //   * `recommendedJavaVersion` is the toolchain the project compiles
+        //     and runs its test suite with (the CI build JDK), which is the
+        //     newest runtime the build is actually verified against.
+        //   * `buildJdk` / `gradleVersion` describe the build itself, never a
+        //     runtime requirement.
+        val buildJdk = System.getProperty("java.runtime.version") ?: ""
         val metadata = buildString {
             append("{\n")
             append("  \"channel\": ").append(jsonString(channel)).append(",\n")
@@ -1351,7 +1371,10 @@ val generateBuildMetadata by tasks.registering {
             append("  \"artifact\": ").append(jsonString(releaseArtifactFileName.get())).append(",\n")
             append("  \"assetName\": ").append(jsonString(releaseAssetFileName.get())).append(",\n")
             append("  \"distributionArtifact\": ").append(jsonString(distributionArtifactName)).append(",\n")
-            append("  \"minimumJavaVersion\": ").append(veltisJavaRelease).append("\n")
+            append("  \"minimumJavaVersion\": ").append(veltisJavaRelease).append(",\n")
+            append("  \"recommendedJavaVersion\": ").append(veltisToolchain).append(",\n")
+            append("  \"buildJdk\": ").append(jsonString(buildJdk)).append(",\n")
+            append("  \"gradleVersion\": ").append(jsonString(GradleVersion.current().version)).append("\n")
             append("}\n")
         }
         val file = buildMetadataFile.get().asFile

@@ -113,6 +113,19 @@ Consult the repository's current build configuration, release information, and d
 
 Do not assume that an extension written for another server implementation will work without an explicitly supported compatibility layer.
 
+## Releases
+
+Every published GitHub Release carries a `manifest.json` describing the build:
+version, channel, commit, Minecraft version, Java requirements, and every
+artifact with its URL, size and SHA-256. The newest stable release is served at
+`https://github.com/VeltisMC/Veltis/releases/latest/download/manifest.json`
+(other channels are prereleases and never appear there; the endpoint 404s until
+the first stable release exists).
+
+See [`docs/release-manifest.md`](docs/release-manifest.md) for the schema, the
+publication pipeline, and how to validate a manifest
+(`.github/scripts/release-manifest-selftest.sh`).
+
 ## Contributing
 
 Contributions, bug reports, testing, and technical feedback are welcome.
