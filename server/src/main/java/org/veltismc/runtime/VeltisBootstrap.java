@@ -109,6 +109,12 @@ public final class VeltisBootstrap {
      */
     private static void initializeNative(Path home) {
         try {
+            var yamlConfig = org.veltismc.nativeengine.NativeYamlConfig.loadOrCreate(home);
+            org.veltismc.nativeengine.redstone.NativeRedstoneBridge.setEnabledByConfig(yamlConfig.redstoneEnabled());
+            if (!yamlConfig.valid() && yamlConfig.parseWarning() != null) {
+                LOG.warn("Config/native.yml warning ({}); using safe defaults", yamlConfig.parseWarning());
+            }
+
             var config = NativeConfig.load(home);
             var distribution = NativeDistributionManager.ensureInstalled(
                     home, config, NativeDistributionConfig.load(home), NativeBuildMetadata.identity());
@@ -123,7 +129,8 @@ public final class VeltisBootstrap {
                 LOG.info("Native support unavailable; Java fallback active: {}", status.reason());
             }
             for (var module : distribution.modules()) {
-                if (module.equals(org.veltismc.nativeengine.NativeLoader.DEFAULT_MODULE_NAME)) {
+                if (module.equals(org.veltismc.nativeengine.NativeLoader.DEFAULT_MODULE_NAME)
+                        || "redstone".equals(module)) {
                     continue;
                 }
                 var moduleStatus = NativeEngine.shared().loadModule(config, module,
@@ -135,7 +142,21 @@ public final class VeltisBootstrap {
                             module, moduleStatus.reason());
                 }
             }
+
+            if (yamlConfig.redstoneEnabled()) {
+                var redstoneStatus = NativeEngine.shared().loadModule(config, "redstone",
+                        org.veltismc.nativeengine.NativeLoader.EXPECTED_ABI_VERSION);
+                if (redstoneStatus.available()) {
+                    LOG.info("Native redstone engine enabled: {}", redstoneStatus.summary());
+                } else {
+                    LOG.warn("Native redstone enabled in Config/native.yml but unavailable; Java fallback active: {}",
+                            redstoneStatus.reason());
+                }
+            } else {
+                LOG.info("Native redstone disabled by Config/native.yml; using Java redstone implementation");
+            }
         } catch (Throwable t) {
+            org.veltismc.nativeengine.redstone.NativeRedstoneBridge.setEnabledByConfig(false);
             LOG.warn("Failed to initialize native support; Java fallback remains active", t);
         }
     }
@@ -203,10 +224,22 @@ public final class VeltisBootstrap {
             worldIntegration = null;
             LOG.error("Failed to bind Minecraft levels to Veltis worlds", rootCause(t));
         }
+        try {
+            if (server instanceof net.minecraft.server.MinecraftServer mcServer) {
+                org.veltismc.redstone.NativeRedstoneIntegration.install(mcServer);
+            }
+        } catch (Throwable t) {
+            LOG.warn("Failed to install native redstone sessions; Java fallback remains active", rootCause(t));
+        }
     }
 
     /** Drops every level hook and binding before the runtime shuts down. */
     private static void unbindMinecraftLevels() {
+        try {
+            org.veltismc.redstone.NativeRedstoneIntegration.shutdown();
+        } catch (Throwable t) {
+            LOG.warn("Failed to shut down native redstone sessions", t);
+        }
         var integration = worldIntegration;
         worldIntegration = null;
         if (integration == null) return;
