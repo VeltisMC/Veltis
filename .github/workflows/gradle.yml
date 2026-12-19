@@ -144,6 +144,13 @@ jobs:
           ls -l build/release
           echo "Publishing $ARTIFACT as $ASSET ($(jq -r .channel "$META"), $(jq -r .commit "$META"))"
 
+      # The manifest generator only runs for real inside a publish, so it is
+      # exercised here against the build that just happened plus a simulated
+      # release on every push and pull request. It never publishes anything;
+      # a regression fails this gate instead of release day.
+      - name: Test the release manifest generator
+        run: .github/scripts/release-manifest-selftest.sh
+
       - name: Upload distribution
         uses: actions/upload-artifact@v4
         with:
@@ -385,10 +392,15 @@ jobs:
 
       - name: Install LLVM-MinGW (x86-64 UCRT)
         if: matrix.toolchain == 'llvm-mingw'
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $release = Invoke-RestMethod -Headers @{ 'User-Agent' = 'veltis-ci' } `
+          $release = Invoke-RestMethod -Headers @{
+            'User-Agent' = 'veltis-ci'
+            'Authorization' = "Bearer $env:GH_TOKEN"
+          } `
             -Uri 'https://api.github.com/repos/mstorsjo/llvm-mingw/releases/latest'
           $asset = $release.assets |
             Where-Object { $_.name -match '^llvm-mingw-.*-ucrt-x86_64\.zip$' } |
@@ -403,10 +415,15 @@ jobs:
 
       - name: Install LLVM-MinGW (ARM64 host)
         if: matrix.toolchain == 'llvm-mingw-arm64'
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $release = Invoke-RestMethod -Headers @{ 'User-Agent' = 'veltis-ci' } `
+          $release = Invoke-RestMethod -Headers @{
+            'User-Agent' = 'veltis-ci'
+            'Authorization' = "Bearer $env:GH_TOKEN"
+          } `
             -Uri 'https://api.github.com/repos/mstorsjo/llvm-mingw/releases/latest'
           $asset = $release.assets |
             Where-Object { $_.name -match '^llvm-mingw-.*-ucrt-aarch64\.zip$' } |
@@ -717,13 +734,18 @@ jobs:
 
       - name: Install LLVM-MinGW (host x86-64 build)
         if: runner.os == 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           # This job runs on an x86-64 host. The aarch64 distribution is a
           # native ARM64 toolchain and cannot be executed here; the x86-64
           # distribution contains the aarch64-w64-mingw32-* cross compilers.
-          $release = Invoke-RestMethod -Headers @{ 'User-Agent' = 'veltis-ci' } `
+          $release = Invoke-RestMethod -Headers @{
+            'User-Agent' = 'veltis-ci'
+            'Authorization' = "Bearer $env:GH_TOKEN"
+          } `
             -Uri 'https://api.github.com/repos/mstorsjo/llvm-mingw/releases/latest'
           $asset = $release.assets |
             Where-Object { $_.name -match '^llvm-mingw-.*-ucrt-x86_64\.zip$' } |
@@ -945,10 +967,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew :veltis-native:check -PveltisNativeTest=true \
-            "-PveltisNativePlatform=${{ matrix.platform }}" \
-            "-PveltisNativeBuildType=Debug" \
-            -PveltisNativeGenerator=Ninja --stacktrace --no-daemon
+          log_file="$RUNNER_TEMP/native-debug-gradle.log"
+          attempt=1
+          while [ "$attempt" -le 3 ]; do
+            if ./gradlew :veltis-native:check -PveltisNativeTest=true \
+              "-PveltisNativePlatform=${{ matrix.platform }}" \
+              "-PveltisNativeBuildType=Debug" \
+              -PveltisNativeGenerator=Ninja --stacktrace --no-daemon \
+              >"$log_file" 2>&1; then
+              cat "$log_file"
+              exit 0
+            else
+              status=$?
+              cat "$log_file"
+            fi
+
+            if ! grep -Fq 'status code 429 from server: Too Many Requests' "$log_file" \
+              || [ "$attempt" -eq 3 ]; then
+              exit "$status"
+            fi
+
+            delay=$((attempt * 15))
+            echo "::warning::Maven Central returned HTTP 429; retrying Gradle in ${delay}s (attempt ${attempt}/3)"
+            sleep "$delay"
+            attempt=$((attempt + 1))
+          done
 
   # ---------------------------------------------------------------------------
   # Tier 2 investigation. FreeBSD is not a supported release platform; this job
@@ -983,7 +1026,7 @@ jobs:
   native-package:
     name: Verify commit-pinned native distribution
     needs: [build, native-host]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.native-host.result == 'success' }}
     runs-on: ubuntu-latest
     outputs:
       ready: ${{ steps.ready.outputs.ready }}
@@ -1070,6 +1113,23 @@ jobs:
         with:
           name: veltis-native-commit-distribution
           path: native/build/native/dist
+
+      # The full release manifest is re-generated once the platform archives
+      # are attached. The build metadata supplies this build's channel, MC
+      # version and Java facts; the manifest `publish` uploaded carries the
+      # SHA-256 of the server JAR bytes, which this job must not re-derive
+      # from a JAR it never downloads.
+      - name: Download the build metadata
+        uses: actions/download-artifact@v4
+        with:
+          name: veltis-metadata-${{ needs.build.outputs.channel }}-${{ needs.build.outputs.shortCommit }}
+          path: metadata
+
+      - name: Download the server release manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: veltis-release-manifest-${{ needs.publish.outputs.tag }}
+          path: manifest
 
       - name: Attach native assets and manifest
         env:
@@ -1163,10 +1223,32 @@ jobs:
           gh release upload "$TAG" \
             native/build/native/dist/native-manifest.json --clobber
 
+          # The release manifest now gains the native archives: the server
+          # facts (including the JAR's SHA-256) come from the manifest
+          # `publish` generated, the native facts from the verified native
+          # manifest, and every URL and size from the release API that holds
+          # the assets that were just uploaded. Validation runs before the
+          # upload so a malformed manifest can never replace a good one.
+          RELEASE=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$TAG")
+          printf '%s' "$RELEASE" > /tmp/release.json
+          .github/scripts/generate-release-manifest.sh generate \
+            --metadata metadata/build-metadata.json \
+            --out manifest.json \
+            --repo "$GITHUB_REPOSITORY" \
+            --partial manifest/manifest.json \
+            --native-manifest native/build/native/dist/native-manifest.json \
+            --release-api /tmp/release.json
+          .github/scripts/generate-release-manifest.sh validate \
+            --manifest manifest.json \
+            --repo "$GITHUB_REPOSITORY" \
+            --server-filename "$(jq -r .assetName metadata/build-metadata.json)"
+          gh release upload "$TAG" manifest.json --clobber
+
           RELEASE=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$TAG")
           ACTUAL=$(printf '%s' "$RELEASE" | jq -r '.assets[].name')
           EXPECTED="$EXPECTED
-          native-manifest.json"
+          native-manifest.json
+          manifest.json"
           MISSING=0
           while IFS= read -r name; do
             [ -z "$name" ] && continue
@@ -1208,6 +1290,13 @@ jobs:
       # and its asset. The website notification uses the secret below.
       contents: write
     steps:
+      # The manifest generator lives in this repository, so the job that
+      # publishes the release has to have the checkout. It runs first because
+      # actions/checkout cleans the workspace and would delete the artifacts
+      # downloaded below if it ran after them.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download the distribution under its release name
         uses: actions/download-artifact@v4
         with:
@@ -1315,6 +1404,126 @@ jobs:
             echo "releaseUrl=https://github.com/${GITHUB_REPOSITORY}/releases/tag/$TAG"
           } >> "$GITHUB_OUTPUT"
           echo "Published $ASSET_URL"
+
+      # The manifest is generated from the release that now exists, so every
+      # URL and size in it is the published truth read back from the API rather
+      # than a prediction; the generator independently re-hashes the local JAR
+      # bytes and fails if they disagree with what the release reports.
+      - name: Generate and publish the release manifest
+        id: manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          META=metadata/build-metadata.json
+          TAG=$(jq -r .releaseTag "$META")
+          ASSET=$(jq -r .assetName "$META")
+
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$TAG" > /tmp/release.json
+
+          .github/scripts/generate-release-manifest.sh generate \
+            --metadata "$META" \
+            --out manifest.json \
+            --repo "$GITHUB_REPOSITORY" \
+            --jar "release/$ASSET" \
+            --release-api /tmp/release.json
+          .github/scripts/generate-release-manifest.sh validate \
+            --manifest manifest.json \
+            --repo "$GITHUB_REPOSITORY" \
+            --server-filename "$ASSET"
+
+          # Same release, same name, --clobber so a re-run replaces it; the
+          # manifest is an ordinary release asset, not a separate publication.
+          gh release upload "$TAG" manifest.json --clobber
+
+          # An upload is not proof of an asset: ask the release what it holds.
+          RELEASE=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$TAG")
+          if ! printf '%s' "$RELEASE" | jq -e \
+              '.assets[] | select(.name == "manifest.json") | .size > 0' \
+              > /dev/null 2>&1; then
+            echo "::error::release $TAG does not hold a non-empty manifest.json"
+            printf '%s' "$RELEASE" | jq -r '.assets[].name' | sed 's/^/    /'
+            exit 1
+          fi
+          echo "Published manifest.json on $TAG ($(jq '.artifacts | length' manifest.json) artifacts)"
+
+      # `releases/latest/download/...` resolves to the newest release GitHub
+      # does not count as a prerelease. Only `release`-channel builds are
+      # published without --prerelease, so this check proves both halves of
+      # the stable-endpoint contract: a stable build is what it serves, and no
+      # other channel can ever appear behind it.
+      - name: Verify the stable latest-manifest endpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          META=metadata/build-metadata.json
+          CHANNEL=$(jq -r .channel "$META")
+          TAG=$(jq -r .releaseTag "$META")
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/manifest.json"
+          fetch() { curl -fsSL --max-time 20 "$URL" 2>/dev/null || true; }
+
+          if [ "$CHANNEL" = "release" ]; then
+            # The asset is uploaded; GitHub's redirect can lag a few seconds
+            # behind it, so the endpoint is retried for up to two minutes.
+            OK=0
+            LAST=""
+            for _ in $(seq 1 24); do
+              LAST=$(fetch)
+              if [ -n "$LAST" ] && printf '%s' "$LAST" | jq -e \
+                  --arg tag "$TAG" \
+                  '.schema_version == 1 and .release.tag == $tag
+                   and .release.channel == "release" and .release.prerelease == false' \
+                  > /dev/null 2>&1; then
+                OK=1
+                break
+              fi
+              sleep 5
+            done
+            if [ "$OK" -ne 1 ]; then
+              echo "::error::$URL does not serve the manifest of release $TAG"
+              if [ -n "$LAST" ]; then
+                printf '%s' "$LAST" | jq -c \
+                  '{tag: .release.tag, channel: .release.channel, prerelease: .release.prerelease}' 2>/dev/null \
+                  || echo "::error::  (endpoint body is not a schema_version 1 manifest)"
+              else
+                echo "::error::  (endpoint returned no manifest)"
+              fi
+              exit 1
+            fi
+            echo "Stable endpoint $URL serves $TAG"
+          else
+            # This build is a prerelease: the endpoint must either have no
+            # manifest (no stable release exists yet) or serve an older stable
+            # manifest — never this build's.
+            LAST=$(fetch)
+            if [ -n "$LAST" ]; then
+              if ! printf '%s' "$LAST" | jq -e \
+                  '.schema_version == 1 and .release.channel == "release"
+                   and .release.prerelease == false' > /dev/null 2>&1; then
+                echo "::error::$URL serves a manifest that is not from a stable release:"
+                printf '%s' "$LAST" | jq -c \
+                  '{tag: .release.tag, channel: .release.channel, prerelease: .release.prerelease}' 2>/dev/null \
+                  || echo "::error::  (endpoint body is not a schema_version 1 manifest)"
+                exit 1
+              fi
+              echo "Stable endpoint serves stable $(printf '%s' "$LAST" | jq -r '.release.tag'); this $CHANNEL build is correctly excluded"
+            else
+              echo "Stable endpoint has no manifest yet (no stable release exists); correct for a $CHANNEL build"
+            fi
+          fi
+
+      # The native-release job re-generates the manifest once the platform
+      # archives are on the release; it needs this build's server-artifact
+      # facts (notably the SHA-256 of the JAR bytes) to do so without
+      # re-downloading the JAR.
+      - name: Hand the release manifest to the native job
+        uses: actions/upload-artifact@v4
+        with:
+          name: veltis-release-manifest-${{ steps.release.outputs.tag }}
+          path: manifest.json
+          if-no-files-found: error
 
       - name: Check website dispatch configuration
         id: dispatch-config
